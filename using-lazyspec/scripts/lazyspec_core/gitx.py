@@ -101,7 +101,7 @@ def status_porcelain_z(root: Path, pathspec: Sequence[str] = ("specs/",)) -> byt
 
 
 def staged_paths(root: Path) -> List[str]:
-    output = run(root, "diff", "--cached", "--name-only", "-z")
+    output = run(root, "diff", "--cached", "--no-renames", "--name-only", "-z")
     return [item for item in output.split("\0") if item]
 
 

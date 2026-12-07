@@ -85,6 +85,7 @@ CODE_CATALOG: Sequence[tuple] = (
     ("SPEC-603", "已交付规范仍含未勾选任务"),
     ("SPEC-604", "已交付规范缺少 delivered_at"),
     ("SPEC-605", "supersedes 指向的规范不存在"),
+    ("SPEC-606", "交付要求执行记录状态为 passed"),
     ("SPEC-701", "工作区存在未提交改动"),
 )
 
@@ -350,7 +351,14 @@ def _check_review(spec: Spec, report: CheckReport, root: Optional[Path]) -> None
         _add(report, "SPEC-404", f"验证列引用的提交不是 HEAD 祖先：{revision}", spec)
 
 
+def require_passed_evidence(spec: Spec, report: CheckReport) -> None:
+    state = spec.execution_fields().get("状态")
+    if state != "passed":
+        _add(report, "SPEC-606", f"交付要求执行记录状态为 passed，实际为 {state or '缺失'}", spec)
+
+
 def _check_delivered(spec: Spec, report: CheckReport) -> None:
+    require_passed_evidence(spec, report)
     text = spec.text
     if "//TODO" in text:
         line = next(
