@@ -11,7 +11,7 @@
 |---|---|---|
 | **指令模糊脱缰** | 给一句话需求就乱写，脑补过多 | **结构化决策探针**：主动抛出关键分歧与备选方案，先收敛再动工 |
 | **文档写完即过时** | 繁琐的 PRD 维护成本极高，代码改完文档脱节 | **单文件最小契约**：仅需一份 `spec.md`，验收后删除任务清单并压缩执行记录为事实 |
-| **只写代码不验证** | 声称“已完成”，一跑全是 Bug | **两级验证门禁**：逐 TODO 轻量基本检查，收尾全量 `Feature Verification` 验收 |
+| **只写代码不验证** | 声称“已完成”，一跑全是 Bug | **两级验证门禁**：逐 TODO 轻量基本检查，收尾 `Feature Verification` 覆盖所有验收结果 |
 | **多会话反复踩坑** | 新会话 Agent 毫无记忆，重蹈覆辙 | **特性记忆与负向护栏**：沉淀已交付能力与决策，立项前检查废弃方案 |
 
 ---
@@ -21,7 +21,7 @@
 ```mermaid
 flowchart LR
     A["💡 需求想法"] --> B["1. writing-spec<br/>(决策探针 + 验收与任务拆解)"]
-    B -->|审批 spec.md| C["2. executing-plan<br/>(逐 TODO 基本检查 + 收尾全量测试)"]
+    B -->|审批 spec.md| C["2. executing-plan<br/>(逐 TODO 基本检查 + 收尾逐项验收)"]
     C -->|用户审核并批准合并| D["3. 自动交付收口<br/>(合并 + 删除任务 + 状态同步)"]
 ```
 
@@ -98,7 +98,7 @@ claude --plugin-dir /absolute/path/to/LazySpec
 ```text
 spec.md 已批准，请执行 specs/user-auth/spec.md 中的全部任务。
 ```
-> Agent 连续执行编码与逐 TODO 基本检查，全部完成后运行全量 `Feature Verification`；用户审核并批准合并后，合并到 `dev`，将 `spec.md` 标记为 `delivered`，删除任务清单并压缩执行记录。
+> Agent 连续执行编码与逐 TODO 基本检查，全部完成后按[功能验收规则](./using-lazyspec/references/delivery-loop.md#feature-verification-artifact)覆盖所有验收结果；用户审核并批准合并后，合并到 `dev`，将 `spec.md` 标记为 `delivered`，删除任务清单并压缩执行记录。
 
 Spec 只记录结构图、可验收行为、必要决策、风险与任务；验证方式内联在验收表中，篇幅按实际复杂度决定。
 
@@ -118,7 +118,7 @@ Spec 只记录结构图、可验收行为、必要决策、风险与任务；验
 |---|---|
 | [`using-lazyspec`](./using-lazyspec/SKILL.md) | **统一调度入口**：路由分发、负向警示护栏探测、记忆检索 |
 | [`writing-spec`](./writing-spec/SKILL.md) | **规范制定**：决策探针收敛分歧，生成含任务与验收方式的单一 `spec.md` |
-| [`executing-plan`](./executing-plan/SKILL.md) | **执行收口**：连续执行编码与基本检查、收尾全量功能验收、自动交付收敛与废黜回写 |
+| [`executing-plan`](./executing-plan/SKILL.md) | **执行收口**：连续执行编码与基本检查、收尾覆盖所有验收结果、自动交付收敛与废黜回写 |
 | [`distill-feature`](./distill-feature/SKILL.md) | **特性沉淀**：将已交付特性提炼为能力契约胶囊 |
 | [`maintain-memory`](./maintain-memory/SKILL.md) | **记忆治理**：生命周期演进、成熟归档与索引自愈 |
 | [`orchestrating-specs`](./orchestrating-specs/SKILL.md) | **联合编排**：默认优先并行、依赖就绪即启动、统一集成与合并 |

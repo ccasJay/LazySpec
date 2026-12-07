@@ -30,14 +30,22 @@ class SharedDocumentContractTests(unittest.TestCase):
 
     def test_policy_preserves_revision_and_evidence_boundaries(self):
         for required in (
-            "A material change invalidates the prior approval",
+            "A material change invalidates the affected approval",
             "non-material refinement",
             "additions, changes, removals, and risk changes",
             "equally strong verification methods",
             "not unrelated completed work",
+            "equivalent decomposition or dependency-preserving reordering of unfinished tasks",
+            "must not rewrite completed task descriptions",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, APPROVAL_POLICY)
+
+    def test_spec_authoring_links_to_materiality_instead_of_freezing_all_text(self):
+        for source in (SPEC_SKILL, SPEC_PROMPT):
+            self.assertIn("../using-lazyspec/references/approval-policy.md#materiality", source)
+            self.assertNotIn("only the task checkbox may change", source)
+            self.assertNotIn("only permitted change inside the contract sections", source)
 
     def test_policy_is_the_single_approval_source(self):
         for required in (

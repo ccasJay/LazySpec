@@ -18,7 +18,7 @@ class TaskGranularityContractTests(unittest.TestCase):
         self.assertIn("[spec-prompt.md](spec-prompt.md)", skill)
         self.assertIn("independently deliverable behavior slice", prompt)
         self.assertIn("Tasks", prompt)
-        self.assertIn("Reserve full test suites and end-to-end execution for the final verification pass", prompt)
+        self.assertIn("Use the task's basic check here, not the broader Feature Verification plan", prompt)
 
     def test_spec_template_contains_tasks_and_execution_record(self):
         template = (SPEC_DIR / "spec-template.md").read_text()
@@ -36,7 +36,8 @@ class TaskGranularityContractTests(unittest.TestCase):
         self.assertIn("A shared command may cover several criteria", prompt)
         self.assertIn("their individual coverage remains explicit", delivery)
         self.assertIn("distinct scenarios needed for exceptions or failure paths", delivery)
-        self.assertIn("Never rewrite completed task descriptions", delivery)
+        approval = (ROOT / "using-lazyspec/references/approval-policy.md").read_text()
+        self.assertIn("must not rewrite completed task descriptions", approval)
 
     def test_writing_plan_skill_is_gone(self):
         self.assertFalse((ROOT / "writing-plan" / "SKILL.md").exists())

@@ -93,6 +93,17 @@ class DeliveryContractTests(unittest.TestCase):
             [row[1].strip() for row in rows],
         )
 
+    def test_shared_verification_requires_coverage_not_an_unconditional_suite(self):
+        policy = (POLICIES / "delivery-loop.md").read_text()
+        executor = (ROOT / "executing-plan/SKILL.md").read_text()
+        prompt = (ROOT / "writing-spec/spec-prompt.md").read_text()
+        self.assertIn("Every acceptance outcome needs current, attributable evidence", policy)
+        self.assertIn("Run the full test suite only when", policy)
+        self.assertIn("otherwise use proportionate checks", policy.lower())
+        for skill_doc in (executor, prompt):
+            self.assertIn("#feature-verification-artifact", skill_doc)
+            self.assertNotIn("run the full test suite and every", skill_doc)
+
     def test_scenario_suite_references_real_rules(self):
         for suite in ("delivery-loop", "requirement-collection", "orchestration"):
             cases = json.loads((FIXTURES / suite / "scenarios.json").read_text())
