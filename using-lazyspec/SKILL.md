@@ -88,8 +88,18 @@ Inspect the requested feature's `specs/{feature_name}/spec.md` under `ACTIVE_PRO
 1. **Phase 1: Spec Creation / Revision**:
    - For a new feature or revision of `spec.md`, route directly to `writing-spec`. The approved `spec.md` is the only planning artifact and carries a required structure diagram, user stories, acceptance criteria with inline verification, decisions, risks, and tasks.
 2. **Phase 2: Execution, Review, and Delivery Finalization**:
-   - For `spec.md` execution, resume, or verification requests, route to `executing-plan` after checking Spec approval and execution authorization under approval-policy.md. It owns the worktree, commit, user-review, merge, and finalization procedure.
+   - For a single Spec, apply the request mode below before deciding whether to route to `executing-plan`. Its full execution workflow is not permission to run it for every request.
 
-## Task Instructions
+## Execution Request Modes
 
-- Answer task-information requests read-only without modifying code, Spec files, checkbox state, or the temporary progress record.
+Classify the requested action before invoking execution. Use the narrowest mode the user authorizes; access to a Spec, an approval, or a successful check does not widen that mode.
+
+| Request | Route and side effects |
+|---|---|
+| **Status only** | Stay in the router. Read existing tasks, evidence, and repository state; report what is known or stale. Do not run verification checks or write artifacts. |
+| **Verification only** | Use `executing-plan` for the requested checks against the existing target state and report the results by default. Do not require implementation authorization just to run checks. No implementation edits, worktree or branch changes, evidence or progress writes, commits, or merges unless separately and explicitly requested for the relevant action and its approval gates are satisfied. If a needed check would require an unauthorized side effect, report the blocker rather than quietly running it. |
+| **Selected tasks** | Use `executing-plan` for only the requested tasks, after Spec approval and execution authorization. If a prerequisite lies outside the selection, explain the blocker rather than implementing it. Run task basic checks and report the subset; if it completes all feature tasks, run Feature Verification and record its evidence, without expanding implementation or entering review by default. |
+| **Full execution or resume** | Use `executing-plan` after Spec approval and execution authorization. Continue the outstanding tasks within scope; once all are checked, obtain current Feature Verification even if no tasks remained at the start. Then use the separate user review and merge gate before delivery. |
+| **Explicit multi-Spec execution** | Use `orchestrating-specs` under [Multi-Spec Orchestration Routing](#multi-spec-orchestration-routing), not the single-Spec path. |
+
+A status-only follow-up does not cancel work already authorized in a prior request.

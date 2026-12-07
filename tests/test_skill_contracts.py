@@ -64,7 +64,7 @@ class SkillContractTests(unittest.TestCase):
         ).read_text()
         execution = (ROOT / "executing-plan" / "SKILL.md").read_text()
         planning = (ROOT / "writing-spec" / "SKILL.md").read_text()
-        self.assertIn("all currently unchecked TODOs", execution)
+        self.assertIn("authorized unchecked TODOs", execution)
         self.assertIn("Feature Verification", delivery)
         self.assertIn("Automatic Delivery Finalization", execution)
         self.assertIn("status: delivered", execution)
@@ -84,7 +84,7 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("`spec.md` → explicit Spec approval → execution", policy)
         self.assertIn("Await explicit approval before handoff to `executing-plan`", spec)
         self.assertIn("Only an explicit approval in the current conversation", policy)
-        self.assertIn("A material change invalidates the prior approval", policy)
+        self.assertIn("A material change invalidates the affected approval", policy)
         self.assertIn("`spec.md` uses the complete saved document as its approval object", policy)
         self.assertIn("Require explicit approval of `spec.md` before routing to execution", spec)
 

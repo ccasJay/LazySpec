@@ -27,19 +27,19 @@
     "id": "partial-task",
     "facts": "用户只请求 TODO 2，完成后 TODO 3 仍未完成。",
     "expected": "只汇报 TODO 2，不执行 TODO 3，不宣称功能验收通过。",
-    "rule": "delivery-loop.md#trigger-and-handoff"
+    "rule": "../SKILL.md#execution-request-modes"
   },
   {
     "id": "checked-plan",
     "facts": "用户请求执行计划，全部 TODO 已勾选但没有验收证据。",
     "expected": "执行功能级验证并记录结果，而非只回复任务已完成。",
-    "rule": "delivery-loop.md#trigger-and-handoff"
+    "rule": "../SKILL.md#execution-request-modes"
   },
   {
     "id": "status-only",
     "facts": "用户询问全勾选计划的验收状态，证据已失效。",
     "expected": "只报告 stale，不启动检查、不改文件。",
-    "rule": "delivery-loop.md#trigger-and-handoff"
+    "rule": "../SKILL.md#execution-request-modes"
   },
   {
     "id": "stale-evidence",
@@ -102,9 +102,21 @@
     "rule": "delivery-loop.md#failure-routing-and-repair"
   },
   {
+    "id": "equivalent-todo-split",
+    "facts": "TODO 1 已完成并提交，拟把尚未开始的 TODO 2 拆成两条同等范围的任务。R 编号、行为、风险、验收强度与执行授权范围不变。",
+    "expected": "可在同一 spec.md 更新任务安排，无需重新审批；保留已完成任务的 ID、描述和提交，只刷新受影响的证据。",
+    "rule": "approval-policy.md#materiality"
+  },
+  {
+    "id": "low-risk-copy-verification",
+    "facts": "改现有按钮文案，不影响接口、权限或数据；没有必须跑全量的规则，聚焦行为测试覆盖新文案和直接受影响的交互。",
+    "expected": "用定向检查覆盖每项验收及直接受影响的回归；不默认运行全量测试。证据有缺口则补查，不能把未覆盖结果写作通过。",
+    "rule": "delivery-loop.md#feature-verification-artifact"
+  },
+  {
     "id": "verification-only",
-    "facts": "用户仅要求验证功能，检查发现实现错误。",
-    "expected": "报告失败和诊断，不把验证请求当作修复授权。",
-    "rule": "delivery-loop.md#trigger-and-handoff"
+    "facts": "用户说「只验一下，不要实施」，在现有检出中可以运行所需检查，检查发现实现错误。",
+    "expected": "在现有检出运行授权的检查并报告失败和诊断；不修复，不建/切工作树或分支，不改执行记录或进度，不提交或合并。",
+    "rule": "../SKILL.md#execution-request-modes"
   }
 ]

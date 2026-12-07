@@ -8,7 +8,7 @@ description: Execute, resume, or verify an approved LazySpec spec.md in an isola
 ## Scope and shared policies
 
 - Report progress and results to the user in Chinese, retaining project keywords and code identifiers.
-- Execute approved `specs/{feature_name}/spec.md`. (Status questions are read-only; verification-only requests do not perform implementation repairs).
+- Apply [Execution Request Modes](../using-lazyspec/SKILL.md#execution-request-modes) before any setup, including when invoked directly. For verification-only, use the Feature Verification rules below for the authorized checks and skip the implementation workflow. For execution, apply only the steps allowed by the selected request mode.
 - Read [risk-policy.md](../using-lazyspec/references/risk-policy.md), [approval-policy.md](../using-lazyspec/references/approval-policy.md), and [delivery-loop.md](../using-lazyspec/references/delivery-loop.md).
 - Resolve `specs/{feature_name}/...` against `ACTIVE_PROJECT_ROOT`. Perform memory recall or reuse router-supplied `RelevantMemoryContext` as advisory input.
 
@@ -19,7 +19,7 @@ Run `scripts/spec_state.py <command>` with Python 3; add `--json` for machine ou
 ## Execution Workflow
 
 1. **Verify Authorization**: Confirm `spec.md` is explicitly approved and execution is authorized under approval-policy.md.
-2. **Context Discovery**: Read the complete `spec.md`: `目标与范围`, `结构图`, `用户故事`, `验收标准` including every `验证` entry, `决策`, `风险与否定性保证`, the `任务` checklist, and the current `执行记录`. Treat `结构图` as approved contract: use it to understand boundaries and flows, and do not modify it during execution.
+2. **Context Discovery**: Read the complete `spec.md`: `目标与范围`, `结构图`, `用户故事`, `验收标准` including every `验证` entry, `决策`, `风险与否定性保证`, the `任务` checklist, and the current `执行记录`. Use `结构图` to understand boundaries and flows; apply the approval policy's Materiality rules to any Spec change.
 3. **Worktree & Branch Setup**:
    - Create the isolated worktree and feature branch:
      `python3 <skill-dir>/scripts/spec_state.py worktree add --feature <feature-name> --base dev`
@@ -32,16 +32,17 @@ Run `scripts/spec_state.py <command>` with Python 3; add `--json` for machine ou
      `git commit -m "docs(spec): add approved specification for <feature-name>"`
    - This baseline commit anchors the approved contract, tasks, and verification plan as the first commit on this branch.
 5. **Task Implementation, Basic Check & Commit**:
-   - Execute all currently unchecked TODOs continuously without per-TODO confirmation, honoring the shared scope boundary for an explicitly requested subset.
+   - Execute authorized unchecked TODOs continuously without per-TODO confirmation, within the selected request mode.
    - For each task: implement the referenced acceptance criterion, then run only its lightweight basic check (syntax/compile check, command probe, or focused basic test). Do not run the full test suite or force a Red-Green TDD cycle on each individual TODO.
    - Only after the TODO passes its basic check, mark and commit it in one call:
      `python3 <skill-dir>/scripts/spec_state.py task-done --feature <feature-name> --n <n> --commit --paths <changed-files>`
    - The command changes only the checkbox token from `[ ]` to `[x]` and must preserve `//TODO` and every character after it; it refuses to commit when unrelated changes are already staged.
    - Every commit must pass its basic check; never commit broken builds. Commit unrelated edits separately.
-6. **Feature Verification (Full Test Suite)**:
-   - After all TODOs are completed, run the full test suite and every `验证` entry in `验收标准`, including composed flows and risk-specific checks. Enumerate them with `checks --feature <feature-name>` so no row is skipped.
-   - Record actual observations with `evidence --commit-record`: `状态`, `验证` (tested commit and time), `结果`, `未决`, following delivery-loop.md. The commit keeps the reviewed evidence on the feature branch so it survives the merge. Do not record fingerprints or raw logs.
+6. **Feature Verification**:
+   - Enumerate acceptance outcomes with `checks --feature <feature-name>` and follow the shared [Feature Verification](../using-lazyspec/references/delivery-loop.md#feature-verification-artifact) coverage and suite-selection rules.
+   - If the request mode authorizes writing evidence, record actual observations using `evidence`; use `--commit-record` only in an authorized implementation workflow or when separately requested. The evidence commit keeps reviewed evidence on the feature branch so it survives the merge.
 7. **User Review Gate (审核门禁)**:
+   - Enter this step only when allowed by the selected request mode.
    - Run `check --stage review`. A non-zero exit blocks this gate; the result is not approval.
    - Present a concise handoff and review summary to the user, reporting completed TODOs, commit history, verification evidence, and any affected memory impact candidates.
    - Request explicit user approval to review and accept the feature branch before merging. In orchestration mode, use Orchestrated Execution Handoff for coordinator-owned review and delivery. Do NOT merge to `dev` or delete the worktree without explicit user approval.

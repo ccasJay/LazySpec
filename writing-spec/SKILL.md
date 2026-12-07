@@ -64,10 +64,10 @@ Instead of mechanical, one-by-one incremental confirmations, `writing-spec` cond
 Read [spec-prompt.md](spec-prompt.md) for content rules and [spec-template.md](spec-template.md) for the canonical frontmatter and document shape before drafting. Together they define the single planning artifact; do not maintain another schema here.
 
 - Create exactly one artifact: `specs/{feature_name}/spec.md`. Do not create `plan.md` or a separate verification file.
-- **Contract zone** — `目标与范围`, `结构图`, `用户故事`, `验收标准`, `决策`, `风险与否定性保证`, `任务`. It becomes the approved contract; during execution only the task checkbox may change.
+- **Contract zone** — `目标与范围`, `结构图`, `用户故事`, `验收标准`, `决策`, `风险与否定性保证`, `任务`. It captures the approved contract and associated execution details. Follow [Materiality](../using-lazyspec/references/approval-policy.md#materiality) for changes after approval.
 - **Structure diagram** — `结构图` is mandatory and contains exactly one non-empty Mermaid block. It shows the feature boundary, affected components, material dependencies, primary flow, and material failure/recovery paths. It may not introduce behavior absent from the user stories, acceptance criteria, or decisions, and it never replaces a distinct acceptance, decision, risk, or verification item. Draft it after material decisions converge and keep structural relationships out of the surrounding prose.
 - **Execution zone** — `执行记录`. It is the only section execution may freely update.
-- The `验证` column of `验收标准` is the approved verification plan. It must cover every acceptance outcome before approval and may not be weakened afterwards.
+- Use the shared [Feature Verification](../using-lazyspec/references/delivery-loop.md#feature-verification-artifact) rules to design the `验证` column of `验收标准`.
 - Apply the section shape and size budget from `spec-prompt.md`; compress by merging duplicates and removing narration, never by dropping distinct acceptance behavior.
 - Record the risk assessment required by risk-policy.md in the `风险与否定性保证` table.
 
@@ -75,7 +75,7 @@ Read [spec-prompt.md](spec-prompt.md) for content rules and [spec-template.md](s
 
 - Decompose tasks as independently deliverable behavior slices, not by file or layer (e.g. "create models", "create controllers").
 - Each task references the `R` IDs it satisfies and states its lightweight basic check (syntax/compile check, command probe, or focused basic test).
-- Reserve full test suite and end-to-end execution for the final Feature Verification after all tasks are complete.
+- Keep broader coverage in Feature Verification, not in each task's basic check.
 - Keep one task per line; do not restate the acceptance scenario or verification text.
 
 ## Approval Gate
