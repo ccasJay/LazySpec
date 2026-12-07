@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from . import gitx, memory, scan
-from .checks import CODE_CATALOG, EVIDENCE_STATES, check_spec, sensitive_hits
+from .checks import CODE_CATALOG, EVIDENCE_STATES, check_spec, require_passed_evidence, sensitive_hits
 from .specmd import Spec, parse_list
 from .util import (
     EXIT_REFUSED,
@@ -50,6 +50,12 @@ def _commit_message(feature: str, numbers: List[int], behavior: str) -> str:
     label = ",".join(str(number) for number in numbers)
     summary = behavior.strip()[:72]
     return f"feat({feature}): TODO {label} {summary}".strip()
+
+
+def _check_commit_scope(root: Path, allowed: List[str]) -> None:
+    unrelated = sorted(set(gitx.staged_paths(root)) - set(allowed))
+    if unrelated:
+        raise LazyspecError("ENV-121", f"暂存区存在无关改动：{unrelated}", EXIT_REFUSED)
 
 
 # -- check -------------------------------------------------------------
@@ -200,21 +206,15 @@ def run_task_done(args: argparse.Namespace) -> Result:
             if not behavior:
                 behavior = tasks[number].behavior
 
-    if flipped:
-        atomic_write(path, spec.text)
-
     relative_spec = path.relative_to(root).as_posix()
     commit_sha = None
+    paths = [relative_spec, *args.paths]
+    if flipped:
+        if args.commit:
+            _check_commit_scope(root, paths)
+        atomic_write(path, spec.text)
     if args.commit and flipped:
-        allowed = {relative_spec, *args.paths}
-        unrelated = [item for item in gitx.staged_paths(root) if item not in allowed]
-        if unrelated:
-            raise LazyspecError(
-                "ENV-121",
-                f"暂存区存在与本次任务无关的改动：{unrelated}",
-                EXIT_REFUSED,
-            )
-        gitx.add(root, [relative_spec, *args.paths])
+        gitx.add(root, paths)
         message = args.message or _commit_message(feature, flipped, behavior)
         commit_sha = gitx.commit(root, message)
 
@@ -263,14 +263,13 @@ def run_evidence(args: argparse.Namespace) -> Result:
         tested = gitx.head_short(root) or "无提交"
     timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
     spec.set_execution_record(args.status, f"{tested} · {timestamp}", args.result, args.unresolved)
+    relative = path.relative_to(root).as_posix()
+    if args.commit_record:
+        _check_commit_scope(root, [relative])
     atomic_write(path, spec.text)
 
     commit_sha = None
     if args.commit_record:
-        relative = path.relative_to(root).as_posix()
-        unrelated = [item for item in gitx.staged_paths(root) if item != relative]
-        if unrelated:
-            raise LazyspecError("ENV-121", f"暂存区存在无关改动：{unrelated}", EXIT_REFUSED)
         gitx.add(root, [relative])
         commit_sha = gitx.commit(root, f"docs({feature}): record verification evidence")
 
@@ -306,6 +305,7 @@ def run_deliver(args: argparse.Namespace) -> Result:
     feature = validate_feature(args.feature)
     path, spec = _load_spec(root, feature)
     report = check_spec(spec, "review", root)
+    require_passed_evidence(spec, report)
     if report.violations:
         return Result(
             data={"feature": feature, "dry_run": args.dry_run, "violation_count": len(report.violations)},
@@ -319,7 +319,7 @@ def run_deliver(args: argparse.Namespace) -> Result:
         spec.delete_section("任务")
     values = spec.execution_fields()
     spec.set_execution_record(
-        values.get("状态", "passed"),
+        values["状态"],
         values.get("验证", ""),
         values.get("结果", ""),
         values.get("未决", "无"),
@@ -364,15 +364,13 @@ def run_deliver(args: argparse.Namespace) -> Result:
             human=[diff] if diff else ["无差异。"],
         )
 
+    relatives = [item.relative_to(root).as_posix() for item, _before, _after in pending]
+    if args.commit:
+        _check_commit_scope(root, relatives)
     for target_path, _before, after in pending:
         atomic_write(target_path, after)
     commits = None
     if args.commit:
-        relatives = [item.relative_to(root).as_posix() for item, _before, _after in pending]
-        allowed = set(relatives)
-        unrelated = [item for item in gitx.staged_paths(root) if item not in allowed]
-        if unrelated:
-            raise LazyspecError("ENV-121", f"暂存区存在无关改动：{unrelated}", EXIT_REFUSED)
         gitx.add(root, relatives)
         commits = gitx.commit(root, f"docs({feature}): finalize delivered specification")
 
@@ -423,7 +421,9 @@ def run_worktree(args: argparse.Namespace) -> Result:
         if not gitx.has_commit(root, args.base):
             raise LazyspecError("ENV-112", f"基线分支不存在：{args.base}")
         branch = args.branch or DEFAULT_BRANCH.format(feature=feature)
-        if gitx.has_commit(root, branch):
+        existing_branch = gitx.has_commit(root, branch)
+        _check_spec_handoff(root, branch if existing_branch else args.base, feature)
+        if existing_branch:
             gitx.run(root, "worktree", "add", str(path), branch)
         else:
             gitx.run(root, "worktree", "add", "-b", branch, str(path), args.base)
@@ -463,11 +463,35 @@ def run_worktree(args: argparse.Namespace) -> Result:
     )
 
 
+def _check_spec_handoff(root: Path, revision: str, feature: str) -> None:
+    """Refuse a conflicting draft *before* creating either the branch or worktree."""
+    relative = f"specs/{feature}/spec.md"
+    source = root / relative
+    if not source.is_file():
+        return
+    if gitx.is_tracked(root, relative) and not gitx.status_porcelain_z(root, [relative]):
+        return  # No local revision to carry; use the selected branch's spec.
+    entry = gitx.run(root, "ls-tree", revision, "--", relative)
+    if not entry:
+        return  # The draft will be carried into the empty destination.
+    mode, kind, oid = entry.split("\t", 1)[0].split()
+    if mode in {"100644", "100755"} and kind == "blob" and not source.is_symlink():
+        # Compare Git blob IDs so checkout filters (e.g. CRLF) don't cause a false conflict.
+        if oid == gitx.run(root, "hash-object", "--", relative).strip():
+            return
+    raise LazyspecError(
+        "ENV-124",
+        f"本地未提交的 {relative} 与 {revision} 中的版本不同，未创建 worktree；"
+        "请先核对并同步已批准的规范或选择匹配的基线。",
+        EXIT_REFUSED,
+    )
+
+
 def _carry_spec(root: Path, worktree: Path, feature: str, keep_source: bool) -> bool:
     """Copy an approved but uncommitted spec into the fresh worktree.
 
-    A worktree created from the base branch cannot contain the spec that was just
-    written and approved. Untracked specs are moved so the main checkout stays
+    The caller checks for conflicting tracked content before creating the tree.
+    Untracked specs absent from its base are moved so the main checkout stays
     clean for the later merge; tracked specs are copied so no base-branch state is
     destroyed.
     """

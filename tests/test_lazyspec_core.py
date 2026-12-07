@@ -247,6 +247,10 @@ class CheckStageTests(unittest.TestCase):
         self.assertIn("SPEC-601", codes)
         self.assertIn("SPEC-602", codes)
 
+    def test_delivered_stage_requires_passed_evidence(self):
+        base = (FIXTURES / "delivered" / "spec.md").read_text(encoding="utf-8")
+        self.assertIn("SPEC-606", self.codes_for(base.replace("- 状态：passed", "- 状态：failed"), "delivered"))
+
 
 class SpecMutationTests(unittest.TestCase):
     def test_checkbox_flip_preserves_every_other_byte(self):
@@ -279,16 +283,68 @@ class SpecMutationTests(unittest.TestCase):
             files = git(workspace.root, "show", "--name-only", "--pretty=", "HEAD").split()
             self.assertEqual(["code.txt", "specs/valid-plan/spec.md"], sorted(files))
 
-    def test_commit_refuses_unrelated_staged_changes(self):
-        with Workspace() as workspace:
+    def test_staged_scope_refusals_preserve_all_specs_index_and_head(self):
+        with Workspace(("valid-plan", "review-ready", "delivered")) as workspace:
+            workspace.write("review-ready", workspace.read("review-ready").replace(
+                "supersedes: []", "supersedes: [specs/delivered/]", 1))
             init_repo(workspace.root)
+            # Establish valid passing evidence; the staged-scope check is the only blocker.
+            code, payload = run_json(ENTRY_STATE, "evidence", "--feature", "review-ready",
+                                     "--status", "passed", "--result", "R1.1、R1.2 通过",
+                                     "--root", str(workspace.root))
+            self.assertEqual(0, code, payload)
             (workspace.root / "other.txt").write_text("other\n", encoding="utf-8")
             git(workspace.root, "add", "other.txt")
-            code, payload = run_json(
-                ENTRY_STATE, "task-done", "--feature", "valid-plan", "--n", "1",
-                "--commit", "--root", str(workspace.root),
-            )
+
+            def snapshot():
+                return ([workspace.spec(f).read_bytes() for f in ("valid-plan", "review-ready", "delivered")],
+                        git(workspace.root, "ls-files", "--stage"), git(workspace.root, "rev-parse", "HEAD"))
+
+            before = snapshot()
+            for command in [
+                ("task-done", "--feature", "valid-plan", "--n", "1", "--commit"),
+                ("evidence", "--feature", "review-ready", "--status", "failed", "--result", "失败", "--commit-record"),
+                ("deliver", "--feature", "review-ready", "--commit"),
+            ]:
+                with self.subTest(command=command[0]):
+                    code, payload = run_json(ENTRY_STATE, *command, "--root", str(workspace.root))
+                    self.assertEqual(4, code, payload)
+                    self.assertIn("ENV-121", {v["code"] for v in payload["violations"]})
+                    self.assertEqual(before, snapshot())
+
+    def test_staged_rename_does_not_hide_an_unrelated_deletion(self):
+        with Workspace() as workspace:
+            (workspace.root / "old.txt").write_text("keep me", encoding="utf-8")
+            init_repo(workspace.root)
+            git(workspace.root, "mv", "old.txt", "new.txt")
+            before = workspace.spec("valid-plan").read_bytes()
+            index = git(workspace.root, "ls-files", "--stage")
+            head = git(workspace.root, "rev-parse", "HEAD")
+            code, payload = run_json(ENTRY_STATE, "task-done", "--feature", "valid-plan", "--n", "1",
+                                     "--commit", "--paths", "new.txt", "--root", str(workspace.root))
             self.assertEqual(4, code, payload)
+            self.assertIn("ENV-121", {v["code"] for v in payload["violations"]})
+            self.assertEqual(before, workspace.spec("valid-plan").read_bytes())
+            self.assertEqual(index, git(workspace.root, "ls-files", "--stage"))
+            self.assertEqual(head, git(workspace.root, "rev-parse", "HEAD"))
+
+    def test_delivery_requires_passed_but_other_evidence_remains_recordable(self):
+        with Workspace(("review-ready",)) as workspace:
+            init_repo(workspace.root)
+            for state in ("failed", "blocked", "pending-human"):
+                with self.subTest(state=state):
+                    code, payload = run_json(ENTRY_STATE, "evidence", "--feature", "review-ready",
+                                             "--status", state, "--result", "R1.1 待处理",
+                                             "--root", str(workspace.root))
+                    self.assertEqual(0, code, payload)
+                    before = workspace.spec("review-ready").read_bytes()
+                    for flags in (("--dry-run",), ()):
+                        code, payload = run_json(ENTRY_STATE, "deliver", "--feature", "review-ready",
+                                                 *flags, "--root", str(workspace.root))
+                        self.assertEqual(1, code, payload)
+                        self.assertIn("SPEC-606", {v["code"] for v in payload["violations"]})
+                        self.assertNotIn("diff", payload)
+                        self.assertEqual(before, workspace.spec("review-ready").read_bytes())
 
     def test_evidence_records_four_lines_with_head(self):
         with Workspace() as workspace:
@@ -398,6 +454,54 @@ class WorktreeTests(unittest.TestCase):
             carried = workspace.root / ".worktrees" / "valid-plan" / "specs" / "valid-plan" / "spec.md"
             self.assertEqual(spec_text, carried.read_text(encoding="utf-8"))
             self.assertFalse(workspace.spec("valid-plan").exists())
+
+    def test_conflicting_approved_revision_refused_before_creating_branch_or_tree(self):
+        with Workspace() as workspace:
+            init_repo(workspace.root)
+            git(workspace.root, "branch", "-m", "dev")
+            workspace.write("valid-plan", workspace.read("valid-plan") + "\nApproved local revision.\n")
+            approved = workspace.spec("valid-plan").read_bytes()
+            tree = workspace.root / ".worktrees" / "valid-plan"
+            before = git(workspace.root, "worktree", "list", "--porcelain")
+            for staged in (False, True):
+                with self.subTest(staged=staged):
+                    if staged:
+                        git(workspace.root, "add", "specs/valid-plan/spec.md")
+                    index = git(workspace.root, "ls-files", "--stage")
+                    code, payload = run_json(ENTRY_STATE, "worktree", "add", "--feature", "valid-plan",
+                                             "--root", str(workspace.root))
+                    self.assertEqual(4, code, payload)
+                    self.assertIn("ENV-124", {v["code"] for v in payload["violations"]})
+                    self.assertFalse(tree.exists())
+                    self.assertEqual("", git(workspace.root, "branch", "--list", "feat/valid-plan"))
+                    self.assertEqual(before, git(workspace.root, "worktree", "list", "--porcelain"))
+                    self.assertEqual(approved, workspace.spec("valid-plan").read_bytes())
+                    self.assertEqual(index, git(workspace.root, "ls-files", "--stage"))
+
+    def test_existing_feature_branch_with_matching_spec_is_used_without_overwrite(self):
+        with Workspace() as workspace:
+            init_repo(workspace.root)
+            git(workspace.root, "branch", "-m", "dev")
+            git(workspace.root, "checkout", "-qb", "feat/valid-plan")
+            revised = workspace.read("valid-plan") + "\nApproved local revision.\n"
+            workspace.write("valid-plan", revised)
+            git(workspace.root, "commit", "-qam", "update feature spec")
+            git(workspace.root, "checkout", "-q", "dev")
+            workspace.write("valid-plan", revised)
+
+            def add():
+                return run_json(ENTRY_STATE, "worktree", "add", "--feature", "valid-plan",
+                                "--root", str(workspace.root))
+
+            code, payload = add()
+            self.assertEqual(0, code, payload)
+            target = workspace.root / ".worktrees" / "valid-plan" / "specs" / "valid-plan" / "spec.md"
+            self.assertEqual(revised, target.read_text(encoding="utf-8"))
+            target.write_text("work in progress", encoding="utf-8")
+            code, payload = add()
+            self.assertEqual(0, code, payload)
+            self.assertTrue(payload["exists"])
+            self.assertEqual("work in progress", target.read_text(encoding="utf-8"))
 
     def test_add_is_idempotent_and_remove_requires_clean(self):
         with Workspace() as workspace:
